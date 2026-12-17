@@ -205,6 +205,33 @@ test("Static HTML and app.js contain required UX hooks and clean structure", () 
   assert.ok(appJs.includes("clearInterval"));
 });
 
+test("promoting a parked note clears the previous task's first action", () => {
+  const appJs = fs.readFileSync(path.join(__dirname, "dist", "app.js"), "utf8");
+  const promote = appJs.match(/promote\.addEventListener\("click", \(\) => \{([\s\S]*?)\n      \}\);/);
+  assert.ok(promote, "promote handler not found");
+  assert.match(promote[1], /s\.task = input\.value =/);
+  // paint() prioritizes s.step over s.task, so a stale step would keep
+  // showing the previous task's action for the newly promoted task.
+  assert.match(promote[1], /s\.step = step\.value = "";/);
+});
+
+test("pause handler settles and counts completion before toggling", () => {
+  const appJs = fs.readFileSync(path.join(__dirname, "dist", "app.js"), "utf8");
+  const startHandler = appJs.match(/start\.addEventListener\("click", \(\) => \{([\s\S]*?)\n  \}\);/);
+  assert.ok(startHandler, "start handler not found");
+  const settleAt = startHandler[1].indexOf("settleTimer(now)");
+  const toggleAt = startHandler[1].indexOf("C.toggle(s.timer, now)");
+  assert.ok(settleAt !== -1, "start handler must settle before toggling");
+  assert.ok(toggleAt !== -1 && settleAt < toggleAt, "settle must precede toggle at the same timestamp");
+
+  // The shared settlement path is the one that records completions, and
+  // paint() must use it too so a session is counted exactly once.
+  const settleTimer = appJs.match(/function settleTimer\(now\) \{([\s\S]*?)\n  \}/);
+  assert.ok(settleTimer, "settleTimer not found");
+  assert.match(settleTimer[1], /C\.recordCompletion\(s, now\)/);
+  assert.match(appJs, /function paint\(\) \{[\s\S]*?settleTimer\(now\);/);
+});
+
 let passed = 0;
 for (const t of tests) {
   t.fn();

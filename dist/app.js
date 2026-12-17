@@ -139,14 +139,11 @@
     }
   }
 
-  function paint() {
-    const now = Date.now();
-    const synced = C.syncCompletedDate(s, now);
-    if (synced !== s) {
-      s = synced;
-      save();
-    }
-
+  // Settle an expired timer, counting a finished focus session exactly once.
+  // Both paint() and the pause handler must go through here: C.toggle() also
+  // settles internally, so toggling first would hide the transition from
+  // paint() and the completion would never be recorded.
+  function settleTimer(now) {
     const lastDeadline = s.timer?.end ?? 0;
     const prevKind = s.timer?.kind;
     const settled = C.settle(s.timer, now);
@@ -161,6 +158,17 @@
         chime(false);
       }
     }
+  }
+
+  function paint() {
+    const now = Date.now();
+    const synced = C.syncCompletedDate(s, now);
+    if (synced !== s) {
+      s = synced;
+      save();
+    }
+
+    settleTimer(now);
 
     const t = s.timer;
     const phase = t?.phase;
@@ -249,6 +257,9 @@
       promote.setAttribute("aria-label", `이 일로 시작: ${text}`);
       promote.addEventListener("click", () => {
         s.task = input.value = text.slice(0, 140);
+        // The previous task's first action must not carry over: paint()
+        // prioritizes s.step over s.task for the focus text.
+        s.step = step.value = "";
         s.notes.splice(index, 1);
         clearSuggestions();
         liveNotice = `‘${s.task}’을(를) 지금 할 일로 가져왔어요.`;
@@ -344,8 +355,16 @@
   start.addEventListener("click", () => {
     if (["running", "paused"].includes(s.timer?.phase)) {
       armAudio(false);
-      s.timer = C.toggle(s.timer, Date.now());
-      save();
+      // Settle (and count) first with the same timestamp used for the
+      // toggle, so a pause click after the deadline but before the next
+      // paint still records the completion instead of settling inside
+      // C.toggle() where paint() can no longer see the transition.
+      const now = Date.now();
+      settleTimer(now);
+      if (["running", "paused"].includes(s.timer?.phase)) {
+        s.timer = C.toggle(s.timer, now);
+        save();
+      }
       paint();
     } else {
       begin(s.minutes, "focus");
