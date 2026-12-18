@@ -1,3 +1,5 @@
+[한국어](README.md) | [English](README.en.md)
+
 # 첫 2분 (First Two Minutes)
 
 할 일을 시작하기 어려울 때 첫 행동 하나를 고르게 돕는 한국어 정적 웹앱입니다. 의료기기나 ADHD 진단·치료 도구가 아닙니다.
