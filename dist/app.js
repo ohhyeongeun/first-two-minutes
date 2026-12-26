@@ -139,25 +139,14 @@
     }
   }
 
-  function paint() {
-    const now = Date.now();
-    const synced = C.syncCompletedDate(s, now);
-    if (synced !== s) {
-      s = synced;
+  function paint(now = Date.now()) {
+    if (!Number.isFinite(now)) now = Date.now();
+    const prevTimer = s.timer;
+    const next = C.advance(s, now);
+    if (next !== s) {
+      s = next;
       save();
-    }
-
-    const lastDeadline = s.timer?.end ?? 0;
-    const prevKind = s.timer?.kind;
-    const settled = C.settle(s.timer, now);
-
-    if (settled !== s.timer) {
-      s.timer = settled;
-      if (prevKind === "focus" && settled.phase === "finished") {
-        s = C.recordCompletion(s, now);
-      }
-      save();
-      if (now <= lastDeadline + 2500) {
+      if (s.timer !== prevTimer && prevTimer && now <= prevTimer.end + 2500) {
         chime(false);
       }
     }
@@ -248,7 +237,9 @@
       promote.textContent = "이 일로 시작";
       promote.setAttribute("aria-label", `이 일로 시작: ${text}`);
       promote.addEventListener("click", () => {
-        s.task = input.value = text.slice(0, 140);
+        const task = text.slice(0, 140);
+        if (task !== s.task) s.step = step.value = "";
+        s.task = input.value = task;
         s.notes.splice(index, 1);
         clearSuggestions();
         liveNotice = `‘${s.task}’을(를) 지금 할 일로 가져왔어요.`;
@@ -344,7 +335,13 @@
   start.addEventListener("click", () => {
     if (["running", "paused"].includes(s.timer?.phase)) {
       armAudio(false);
-      s.timer = C.toggle(s.timer, Date.now());
+      const now = Date.now();
+      paint(now); // Account for a deadline reached before this input event.
+      if (s.timer.phase === "finished") {
+        $("more").focus();
+        return;
+      }
+      s.timer = C.toggle(s.timer, now);
       save();
       paint();
     } else {
