@@ -205,6 +205,23 @@ test("Static HTML and app.js contain required UX hooks and clean structure", () 
   assert.ok(appJs.includes("clearInterval"));
 });
 
+test("advance counts an overdue focus session once, but never credits yesterday or breaks", () => {
+  const now = new Date(2026, 4, 10, 23, 57, 0).getTime();
+  const original = { ...C.clean(now), timer: C.begin(2, "focus", now) };
+  const finished = C.advance(original, now + 125000);
+  assert.equal(finished.timer.phase, "finished");
+  assert.equal(finished.completedToday, 1);
+  assert.equal(C.advance(finished, now + 130000), finished);
+  const tomorrow = now + 240000;
+  const late = C.advance(original, tomorrow);
+  assert.equal(late.timer.phase, "finished");
+  assert.equal(late.completedToday, 0);
+  const acrossMidnight = { ...C.clean(now), timer: C.begin(5, "focus", now) };
+  assert.equal(C.advance(acrossMidnight, now + 310000).completedToday, 1);
+  const rest = { ...C.clean(now), timer: C.begin(3, "break", now) };
+  assert.equal(C.advance(rest, tomorrow).completedToday, 0);
+});
+
 let passed = 0;
 for (const t of tests) {
   t.fn();

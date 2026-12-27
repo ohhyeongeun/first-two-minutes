@@ -160,6 +160,16 @@
     return t;
   }
 
+  function advance(state, now) {
+    const synced = syncCompletedDate(state, now);
+    const timer = settle(synced.timer, now);
+    if (timer === synced.timer) return synced;
+    const next = { ...synced, timer };
+    return timer.kind === "focus" && todayKey(synced.timer.end) === synced.completedDate
+      ? recordCompletion(next, now)
+      : next;
+  }
+
   function toggle(t, now) {
     const settled = settle(t, now);
     if (!settled) return settled;
@@ -195,6 +205,7 @@
     close,
     left,
     settle,
+    advance,
     toggle,
     clock,
     durations,
